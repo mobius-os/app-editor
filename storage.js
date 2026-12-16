@@ -33,7 +33,8 @@ async function request(path, init = {}, fallback = 'Could not load files') {
 export async function listDirectory(path) {
   const clean = normalizePath(path)
   let cursor = null
-  let entries = []
+  const entries = []
+  const cursors = new Set()
   let redacted = []
   let pages = 0
   let truncated = false
@@ -44,18 +45,24 @@ export async function listDirectory(path) {
     // while still making normal source trees complete.
     // eslint-disable-next-line no-await-in-loop
     const data = await (await request(`/tree?${query.toString()}`)).json()
+    if (!Array.isArray(data?.entries)) throw new FilesystemError('Incomplete directory listing.')
     if (pages === 0) redacted = Array.isArray(data.redacted) ? data.redacted : []
-    entries = entries.concat(data.entries || [])
-    cursor = data.next_cursor || null
+    const space = DIRECTORY_ENTRY_LIMIT - entries.length
+    entries.push(...data.entries.slice(0, space))
+    cursor = data.next_cursor
+    if (cursor != null && cursor !== '') {
+      if (typeof cursor !== 'string' || cursors.has(cursor)) throw new FilesystemError('Invalid directory cursor.')
+      cursors.add(cursor)
+    }
     pages += 1
     if (entries.length >= DIRECTORY_ENTRY_LIMIT || pages >= DIRECTORY_PAGE_LIMIT) {
-      truncated = Boolean(cursor)
+      truncated = data.entries.length > space || Boolean(cursor)
       break
     }
   } while (cursor)
 
   return {
-    entries: entries.slice(0, DIRECTORY_ENTRY_LIMIT).map((entry) => (
+    entries: entries.map((entry) => (
       entry?.path?.startsWith('./') ? { ...entry, path: entry.path.slice(2) } : entry
     )),
     redacted,
