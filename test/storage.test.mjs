@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { DIRECTORY_ENTRY_LIMIT } from '../constants.js'
 import {
   configureFilesystemToken,
   listDirectory,
@@ -61,4 +62,38 @@ test('large-text previews expose the server truncation contract', async () => {
   } finally {
     globalThis.fetch = originalFetch
   }
+})
+
+test('a missing page of entries cannot look like the end of a directory', async t => {
+  configureFilesystemToken('fixture')
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async () => Response.json(++calls === 1
+    ? { entries: [{ name: 'first' }], next_cursor: 'more' }
+    : {}))
+  await assert.rejects(listDirectory('apps'), /directory/i)
+})
+
+test('a cursor cycle stops before repeating a directory page', async t => {
+  configureFilesystemToken('fixture')
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    entries: [], next_cursor: ++calls === 2 ? 'b' : 'a',
+  }))
+  await assert.rejects(listDirectory('apps'), /cursor/i)
+  assert.equal(calls, 3)
+})
+
+test('the entry limit still reports truncation when the final page crosses it', async t => {
+  configureFilesystemToken('fixture')
+  let remaining = DIRECTORY_ENTRY_LIMIT + 1
+  t.mock.method(globalThis, 'fetch', async () => {
+    const size = Math.min(199, remaining)
+    const entries = Array.from({ length: size }, (_, i) => ({ name: 'file-' + (remaining - i) }))
+    remaining -= size
+    return Response.json({ entries, next_cursor: remaining ? String(remaining) : null })
+  })
+  const result = await listDirectory('apps')
+  assert.equal(result.entries.length, DIRECTORY_ENTRY_LIMIT)
+  assert.equal(result.entries.at(-1).name, 'file-2')
+  assert.equal(result.truncated, true)
 })
