@@ -100,13 +100,8 @@ export function visibleEntries(entries, query = '', { hideRuntime = false, hideG
     })
 }
 
-export function entryMeta(entry, now = Date.now()) {
-  const pieces = []
-  if (entry.type === 'directory' && Number.isFinite(entry.child_count)) {
-    pieces.push(`${entry.child_count} item${entry.child_count === 1 ? '' : 's'}`)
-  }
-  if (entry.type !== 'directory' && Number.isFinite(entry.size)) pieces.push(formatBytes(entry.size))
-  const modified = relativeTime(entry.modified_at, now)
-  if (modified) pieces.push(modified)
-  return pieces.join(' · ')
+// A short, human type name for a file, e.g. "JSON" or "PNG".
+export function typeLabel(name) {
+  const ext = extension(name)
+  return ext ? ext.toUpperCase() : 'File'
 }

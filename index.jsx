@@ -22,13 +22,14 @@ import {
 import { LOCATIONS, START_PATH } from './constants.js'
 import {
   baseName,
-  entryMeta,
   fileKind,
   formatBytes,
   normalizePath,
   parentPath,
   pathSegments,
   previewKind,
+  relativeTime,
+  typeLabel,
   visibleEntries,
 } from './domain.js'
 import {
@@ -76,7 +77,37 @@ function errorMessage(error) {
   return error.message || 'Something went wrong while loading this item.'
 }
 
-export default function App({ token }) {
+function entrySize(entry) {
+  if (entry.type === 'directory') {
+    return Number.isFinite(entry.child_count) ? `${entry.child_count} item${entry.child_count === 1 ? '' : 's'}` : ''
+  }
+  return formatBytes(entry.size)
+}
+
+function previewMeta(entry, meta) {
+  const pieces = [typeLabel(entry.name)]
+  const size = formatBytes(meta?.size ?? entry.size)
+  if (size) pieces.push(size)
+  const modified = relativeTime(meta?.modified_at || entry.modified_at)
+  if (modified) pieces.push(`edited ${modified}`)
+  return pieces.join(' · ')
+}
+
+// Line numbers live in their own column beside the text, so a large file
+// still renders as two plain text blocks rather than one element per line.
+function TextPreview({ text }) {
+  const lineCount = useMemo(() => (text ? text.split('\n').length : 1), [text])
+  const gutter = useMemo(() => Array.from({ length: lineCount }, (_, index) => index + 1).join('\n'), [lineCount])
+  if (!text) return <div className="fx-state"><strong>This text file is empty.</strong></div>
+  return (
+    <div className="fx-text-preview">
+      <pre className="fx-gutter" aria-hidden="true">{gutter}</pre>
+      <pre className="fx-text">{text}</pre>
+    </div>
+  )
+}
+
+export default function App({ appId, token }) {
   configureFilesystemToken(token)
 
   const [cwd, setCwd] = useState(START_PATH)
@@ -85,6 +116,9 @@ export default function App({ token }) {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(null)
   const [preview, setPreview] = useState(EMPTY_PREVIEW)
+  const [iconFailed, setIconFailed] = useState(false)
+  const desktopSearchRef = useRef(null)
+  const mobileSearchRef = useRef(null)
   const directoryRequest = useRef(0)
   const fileRequest = useRef(0)
 
@@ -223,6 +257,20 @@ export default function App({ token }) {
 
   useEffect(() => () => popTo(0), [popTo])
 
+  // '/' jumps to whichever filter field is on screen, unless typing elsewhere.
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return
+      const field = [desktopSearchRef.current, mobileSearchRef.current].find((input) => input?.offsetParent)
+      if (!field) return
+      event.preventDefault()
+      field.focus()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   const switchLocation = useCallback((path) => {
     popTo(0)
     baseRef.current = normalizePath(path)
@@ -279,20 +327,60 @@ export default function App({ token }) {
   const countLabel = `${filteredEntries.length} item${filteredEntries.length === 1 ? '' : 's'}`
   const currentLabel = crumbs.at(-1)?.label || baseName(cwd)
 
+  const isActiveLocation = (location) => cwd === location.path || (location.path && cwd.startsWith(`${location.path}/`))
+  const crumbNav = crumbs.length > 0 && (
+    <nav className="fx-crumbs" aria-label="Folder location">
+      {crumbs.map((crumb, index) => (
+        <span className="fx-crumb-part" key={crumb.path || 'root'}>
+          {index > 0 && <ChevronRight width={13} height={13} aria-hidden="true" />}
+          <button
+            type="button"
+            className={index === crumbs.length - 1 ? 'is-current' : ''}
+            onClick={() => index < crumbs.length - 1 && goToCrumb(crumb.path)}
+            aria-current={index === crumbs.length - 1 ? 'page' : undefined}
+          >
+            {crumb.label}
+          </button>
+        </span>
+      ))}
+    </nav>
+  )
+  const searchField = (ref, placement) => (
+    <label className={`fx-search fx-search-${placement}`}>
+      <Search width={15} height={15} aria-hidden="true" />
+      <span className="fx-sr-only">Filter this folder</span>
+      <input ref={ref} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Filter ${currentLabel}`} />
+      {query
+        ? (
+          <button type="button" onClick={() => setQuery('')} aria-label="Clear filter">
+            <X width={14} height={14} aria-hidden="true" />
+          </button>
+        )
+        : <kbd aria-hidden="true">/</kbd>}
+    </label>
+  )
+  const footNote = directoryState.truncated
+    ? 'Showing the first 6,000 items'
+    : hiddenCount + directoryState.redacted.length > 0
+      ? `${countLabel} · ${hiddenCount + directoryState.redacted.length} hidden or protected`
+      : countLabel
+
   return (
     <div className={`fx-root${selected ? ' has-selection' : ''}`}>
       <style>{CSS}</style>
 
       <header className="fx-header">
-        <div className="fx-title-group">
-          <span className="fx-logo" aria-hidden="true"><Folder width={22} height={22} /></span>
-          <div>
-            <h1>Files</h1>
-            <p>Browse this Möbius</p>
-          </div>
+        <div className="fx-brand">
+          {iconFailed
+            ? <span className="fx-brand-fallback" aria-hidden="true"><Folder width={18} height={18} /></span>
+            : <img src={`/api/apps/${encodeURIComponent(appId)}/icon?size=64`} alt="" width={26} height={26} onError={() => setIconFailed(true)} />}
+          <h1>Files</h1>
         </div>
+        <div className="fx-header-crumbs">{crumbNav}</div>
+        <span className="fx-header-spacer" />
+        {searchField(desktopSearchRef, 'header')}
         <button className="fx-icon-button" type="button" onClick={() => loadFolder(cwd)} aria-label="Refresh folder" title="Refresh">
-          <ArrowRotateCw width={20} height={20} aria-hidden="true" />
+          <ArrowRotateCw width={17} height={17} aria-hidden="true" />
         </button>
       </header>
 
@@ -303,62 +391,36 @@ export default function App({ token }) {
             <button
               key={location.label}
               type="button"
-              className={`fx-location${cwd === location.path || (location.path && cwd.startsWith(`${location.path}/`)) ? ' is-active' : ''}`}
+              className={`fx-location${isActiveLocation(location) ? ' is-active' : ''}`}
               onClick={() => switchLocation(location.path)}
+              aria-current={isActiveLocation(location) ? 'true' : undefined}
             >
               <LocationIcon name={location.icon} />
               <span>{location.label}</span>
             </button>
           ))}
-          <div className="fx-location-note">Hidden and protected system items stay out of the way.</div>
         </nav>
 
         <main className="fx-browser" aria-label="File browser">
-          <div className="fx-mobile-locations" aria-label="Locations">
-            {LOCATIONS.map((location) => (
-              <button
-                key={location.label}
-                type="button"
-                className={cwd === location.path || (location.path && cwd.startsWith(`${location.path}/`)) ? 'is-active' : ''}
-                onClick={() => switchLocation(location.path)}
-              >
-                {location.label}
-              </button>
-            ))}
+          <div className="fx-mobile-tools">
+            <div className="fx-mobile-locations" aria-label="Locations">
+              {LOCATIONS.map((location) => (
+                <button
+                  key={location.label}
+                  type="button"
+                  className={isActiveLocation(location) ? 'is-active' : ''}
+                  onClick={() => switchLocation(location.path)}
+                >
+                  {location.label}
+                </button>
+              ))}
+            </div>
+            {crumbs.length > 1 && crumbNav}
+            {searchField(mobileSearchRef, 'inline')}
           </div>
 
-          <div className="fx-browser-tools">
-            {crumbs.length > 1 && (
-              <nav className="fx-crumbs" aria-label="Folder location">
-                {crumbs.map((crumb, index) => (
-                  <span className="fx-crumb-part" key={crumb.path || 'root'}>
-                    {index > 0 && <ChevronRight width={14} height={14} aria-hidden="true" />}
-                    <button
-                      type="button"
-                      className={index === crumbs.length - 1 ? 'is-current' : ''}
-                      onClick={() => index < crumbs.length - 1 && goToCrumb(crumb.path)}
-                      aria-current={index === crumbs.length - 1 ? 'page' : undefined}
-                    >
-                      {crumb.label}
-                    </button>
-                  </span>
-                ))}
-              </nav>
-            )}
-            <label className="fx-search">
-              <Search width={18} height={18} aria-hidden="true" />
-              <span className="fx-sr-only">Filter this folder</span>
-              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter this folder" />
-              {query && (
-                <button type="button" onClick={() => setQuery('')} aria-label="Clear filter">
-                  <X width={16} height={16} aria-hidden="true" />
-                </button>
-              )}
-            </label>
-            <div className="fx-folder-summary">
-              <strong>{currentLabel}</strong>
-              <span>{countLabel}</span>
-            </div>
+          <div className="fx-columns" aria-hidden="true">
+            <span>Name</span><span>Size</span><span>Modified</span>
           </div>
 
           <div className="fx-list-scroll">
@@ -367,7 +429,7 @@ export default function App({ token }) {
             )}
             {!directoryState.loading && directoryState.error && (
               <div className="fx-state is-error">
-                <Folder width={30} height={30} aria-hidden="true" />
+                <Folder width={26} height={26} aria-hidden="true" />
                 <strong>This folder could not be opened</strong>
                 <span>{errorMessage(directoryState.error)}</span>
                 <button type="button" onClick={() => loadFolder(cwd)}>Try again</button>
@@ -375,7 +437,7 @@ export default function App({ token }) {
             )}
             {!directoryState.loading && !directoryState.error && filteredEntries.length === 0 && (
               <div className="fx-state">
-                <Folder width={32} height={32} aria-hidden="true" />
+                <Folder width={26} height={26} aria-hidden="true" />
                 <strong>{query ? 'No matching files' : 'This folder is empty'}</strong>
                 <span>{query ? 'Try a different filter.' : 'There is nothing to preview here yet.'}</span>
               </div>
@@ -392,12 +454,13 @@ export default function App({ token }) {
                         onClick={() => openEntry(entry)}
                         aria-current={active ? 'true' : undefined}
                       >
-                        <span className={`fx-entry-icon${entry.type === 'directory' ? ' is-folder' : ''}`}><EntryIcon entry={entry} /></span>
-                        <span className="fx-row-copy">
-                          <strong>{entry.name}</strong>
-                          <span>{entryMeta(entry) || (entry.type === 'directory' ? 'Folder' : 'File')}</span>
+                        <span className="fx-row-name">
+                          <span className="fx-entry-icon"><EntryIcon entry={entry} size={17} /></span>
+                          <span className="fx-row-label">{entry.name}</span>
                         </span>
-                        {entry.type === 'directory' && <ChevronRight className="fx-chevron" width={18} height={18} aria-hidden="true" />}
+                        <span className="fx-row-size">{entrySize(entry)}</span>
+                        <span className="fx-row-date">{relativeTime(entry.modified_at)}</span>
+                        {entry.type === 'directory' && <ChevronRight className="fx-chevron" width={15} height={15} aria-hidden="true" />}
                       </button>
                     </div>
                   )
@@ -406,17 +469,15 @@ export default function App({ token }) {
             )}
           </div>
 
-          {(directoryState.truncated || directoryState.redacted.length > 0 || hiddenCount > 0) && (
-            <div className="fx-browser-foot">
-              {directoryState.truncated ? 'Showing the first 6,000 items' : `${hiddenCount + directoryState.redacted.length} hidden or protected item${hiddenCount + directoryState.redacted.length === 1 ? '' : 's'}`}
-            </div>
+          {!directoryState.loading && !directoryState.error && (
+            <div className="fx-browser-foot">{footNote}</div>
           )}
         </main>
 
         <aside className="fx-preview" aria-label="File preview">
           {!selected && (
             <div className="fx-preview-empty">
-              <span className="fx-preview-symbol"><FileDocument width={31} height={31} aria-hidden="true" /></span>
+              <FileDocument width={26} height={26} aria-hidden="true" />
               <strong>Select a file to preview</strong>
               <p>Files open here without changing them.</p>
             </div>
@@ -425,15 +486,14 @@ export default function App({ token }) {
             <>
               <header className="fx-preview-head">
                 <button type="button" className="fx-preview-back" onClick={closePreview} aria-label="Back to files">
-                  <ArrowLeft width={20} height={20} aria-hidden="true" />
+                  <ArrowLeft width={19} height={19} aria-hidden="true" />
                 </button>
-                <span className="fx-preview-glyph"><EntryIcon entry={selected} size={20} /></span>
-                <div className="fx-preview-title">
+                <div className="fx-preview-title" title={`/data/${selected.path}`}>
                   <strong>{selected.name}</strong>
-                  <span>/data/{selected.path}</span>
+                  <span>{previewMeta(selected, preview.meta)}</span>
                 </div>
                 <button type="button" className="fx-download" onClick={download} aria-label={`Download ${selected.name}`} title="Download">
-                  <Download width={19} height={19} aria-hidden="true" />
+                  <Download width={15} height={15} aria-hidden="true" />
                   <span>Download</span>
                 </button>
               </header>
@@ -442,7 +502,7 @@ export default function App({ token }) {
                 {preview.loading && <div className="fx-state"><span className="fx-spinner" />Opening preview…</div>}
                 {!preview.loading && preview.error && (
                   <div className="fx-state is-error">
-                    <File width={30} height={30} aria-hidden="true" />
+                    <File width={26} height={26} aria-hidden="true" />
                     <strong>Preview unavailable</strong>
                     <span>{errorMessage(preview.error)}</span>
                     <button type="button" onClick={() => loadPreview(selected)}>Try again</button>
@@ -453,14 +513,14 @@ export default function App({ token }) {
                     {preview.truncated && (
                       <div className="fx-preview-notice">Showing the beginning of this large file{preview.total ? ` · ${formatBytes(preview.total)} total` : ''}.</div>
                     )}
-                    {preview.kind === 'text' && <pre className="fx-text-preview">{preview.text || 'This text file is empty.'}</pre>}
+                    {preview.kind === 'text' && <TextPreview text={preview.text} />}
                     {preview.kind === 'image' && <div className="fx-media-preview"><img src={preview.objectUrl} alt={selected.name} /></div>}
                     {preview.kind === 'audio' && <div className="fx-media-preview"><audio src={preview.objectUrl} controls /></div>}
                     {preview.kind === 'video' && <div className="fx-media-preview"><video src={preview.objectUrl} controls /></div>}
                     {preview.kind === 'pdf' && <iframe className="fx-pdf-preview" src={preview.objectUrl} title={selected.name} />}
                     {preview.kind === 'binary' && (
                       <div className="fx-state">
-                        <File width={34} height={34} aria-hidden="true" />
+                        <File width={26} height={26} aria-hidden="true" />
                         <strong>No inline preview</strong>
                         <span>{formatBytes(preview.meta.size)}{preview.meta.mime_type ? ` · ${preview.meta.mime_type}` : ''}</span>
                         <button type="button" onClick={download}>Download file</button>
