@@ -1,7 +1,7 @@
 {
   "id": "editor",
   "name": "Files",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Browse and preview files on this Möbius.",
   "author": "mobius-os",
   "license": "MIT",

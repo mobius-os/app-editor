@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  entryMeta,
   normalizePath,
   pathSegments,
+  typeLabel,
   visibleEntries,
 } from '../domain.js'
 
@@ -55,6 +55,9 @@ test('generated dependency folders stay out of source browsing', () => {
   )
 })
 
-test('entryMeta describes a folder without inventing size', () => {
-  assert.equal(entryMeta({ type: 'directory', child_count: 2 }), '2 items')
+test('typeLabel names a file by its extension', () => {
+  assert.equal(typeLabel('settings.JSON'), 'JSON')
+  assert.equal(typeLabel('archive.tar.gz'), 'GZ')
+  assert.equal(typeLabel('README'), 'File')
+  assert.equal(typeLabel('.env'), 'File')
 })
