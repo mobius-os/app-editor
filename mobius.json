@@ -36,13 +36,12 @@
   "store": {
     "category": "developer",
     "tagline": "Browse and preview files on your Möbius.",
-    "description": "Look through the folders of your apps, your shared files and Möbius itself. Preview text, images, audio, video and PDFs next to the list, and download any file. Files only shows them: it never edits, moves or deletes anything.",
+    "description": "Look through the folders of your apps, your shared files and Möbius itself. Preview text and images next to the list. Files only shows them: it never edits, moves or deletes anything.",
     "keywords": [
       "files",
       "file explorer",
       "browse",
       "preview",
-      "download",
       "code",
       "markdown",
       "text"
