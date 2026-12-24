@@ -32,5 +32,26 @@
       "@openai/apps-sdk-ui/components/Icon"
     ],
     "esm_deps": []
+  },
+  "store": {
+    "category": "developer",
+    "tagline": "Browse and preview files on your Möbius.",
+    "description": "Look through the folders of your apps, your shared files and Möbius itself. Preview text and images next to the list. Files only shows them: it never edits, moves or deletes anything.",
+    "keywords": [
+      "files",
+      "file explorer",
+      "browse",
+      "preview",
+      "code",
+      "markdown",
+      "text"
+    ],
+    "screenshots": [
+      {
+        "src": "static/store/editor-screen.webp",
+        "alt": "Files app with an app folder open and its README in the preview",
+        "label": "Browse folders and preview a file next to them."
+      }
+    ]
   }
 }
