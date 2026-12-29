@@ -120,7 +120,7 @@ export const CSS = `
 .fx-download { min-height: 32px; padding: 0 12px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 0; border-radius: 8px; background: var(--fx-fill-strong); color: var(--text); cursor: pointer; font-size: 12.5px; font-weight: 560; }
 @media (hover:hover) { .fx-download:hover { background: color-mix(in srgb, var(--text) 12%, transparent); } }
 .fx-preview-body { flex: 1; min-height: 0; overflow: hidden; position: relative; display: flex; flex-direction: column; }
-.fx-text-preview { flex: 1; min-height: 0; display: flex; align-items: flex-start; overflow: auto; font-family: var(--mono, ui-monospace, monospace); font-size: 12.5px; line-height: 1.7; tab-size: 2; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent; }
+.fx-text-preview { flex: 1; min-height: 0; display: flex; align-items: flex-start; overflow: auto; font-family: var(--mono, ui-monospace, monospace); font-size: 12.5px; line-height: 1.7; tab-size: 2; scrollbar-width: none; }
 .fx-text-preview pre { margin: 0; padding: 16px 0 40px; white-space: pre; font: inherit; }
 .fx-text-preview .fx-gutter { position: sticky; left: 0; z-index: 1; flex: 0 0 auto; min-width: 52px; padding-left: 12px; padding-right: 16px; text-align: right; color: var(--muted); background: var(--bg); user-select: none; }
 .fx-text-preview .fx-text { flex: 1 0 auto; padding-right: 24px; color: var(--text); }
